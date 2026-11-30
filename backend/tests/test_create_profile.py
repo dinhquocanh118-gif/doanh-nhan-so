@@ -3,7 +3,7 @@ import pytest
 pytest.importorskip("httpx")
 
 try:
-    from app.use_cases import CreateProfile
+    from app.Use_cases import CreateProfile
     from app.container import create_profile_use_case
 except ImportError:
     pytest.skip("chưa cài CreateProfile (bước 9e)", allow_module_level=True)

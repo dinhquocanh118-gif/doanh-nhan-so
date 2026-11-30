@@ -4,7 +4,7 @@ pytest.importorskip("app.memory_repository")  # bỏ qua cho đến khi bước 
 
 from app.Class import Profile  # noqa: E402
 from app.memory_repository import InMemoryProfileRepository  # noqa: E402
-from app.repository import RevisionConflict  # noqa: E402
+from app.Repository import RevisionConflict  # noqa: E402
 
 
 def new_profile():

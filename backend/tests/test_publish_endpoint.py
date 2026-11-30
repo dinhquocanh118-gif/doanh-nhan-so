@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from app.Class import Profile
 from app.container import DevProfileRepository, publish_profile_use_case
 from app.main import app
-from app.use_cases import PublishProfile
+from app.Use_cases import PublishProfile
 
 if not any(getattr(r, "path", "") == "/profiles/{profile_id}/publish" for r in app.routes):
     pytest.skip("chưa cài endpoint công bố (bước 9d)", allow_module_level=True)

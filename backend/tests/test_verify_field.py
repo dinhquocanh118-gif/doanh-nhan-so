@@ -3,12 +3,12 @@ from datetime import datetime, timezone
 import pytest
 
 try:
-    from app.use_cases import VerifyField
+    from app.Use_cases import VerifyField
 except ImportError:
     pytest.skip("chưa cài VerifyField (bước 8b)", allow_module_level=True)
 
 from app.Class import DomainError, Organization, Profile, TrustTier
-from app.use_cases import NotFoundError
+from app.Use_cases import NotFoundError
 
 NOW = datetime(2026, 11, 30, 9, 0, tzinfo=timezone.utc)
 
@@ -70,6 +70,6 @@ def test_xac_nhan_sau_cong_bo_chi_hien_khi_cong_bo_lai():
     role = next(f for f in profiles.get("p1").publication.fields if f.key == "role")
     assert role.tier == TrustTier.SELF_DECLARED  # ảnh chụp cũ chưa đổi
 
-    profiles.get("p1").publish("s2", ["role"], NOW)
+    profiles.get("p1").publish("s1", ["role"], NOW)  # cùng mã: link không đổi
     role = next(f for f in profiles.get("p1").publication.fields if f.key == "role")
     assert role.tier == TrustTier.VERIFIED

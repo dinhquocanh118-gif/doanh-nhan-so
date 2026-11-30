@@ -5,7 +5,7 @@ import pytest
 pytest.importorskip("httpx")
 
 try:
-    from app.use_cases import EditField
+    from app.Use_cases import EditField
     from app.container import edit_field_use_case
 except ImportError:
     pytest.skip("chưa cài EditField (bước 9f)", allow_module_level=True)
@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from app.Class import DomainError, Profile, TrustTier, Verification
 from app.container import DevProfileRepository
 from app.main import app
-from app.use_cases import NotFoundError
+from app.Use_cases import NotFoundError
 
 if not any(getattr(r, "path", "") == "/profiles/{profile_id}/fields/{field_key}" for r in app.routes):
     pytest.skip("chưa cài endpoint sửa trường (bước 9f)", allow_module_level=True)

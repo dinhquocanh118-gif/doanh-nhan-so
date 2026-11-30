@@ -128,7 +128,9 @@ class Profile:
         owner_id: str,
         fields: dict[str, ProfileField] | None = None, # Lưu Key: Value cho từng trường thông tin 
         revision: int = 0, # Phiên bản
-        publication: Publication | None = None, 
+        publication: Publication | None = None,
+        share_id: str | None = None,
+        sharing_enabled: bool = False,
     ) -> None:
         
         if not id or not owner_id:
@@ -138,6 +140,8 @@ class Profile:
         self.owner_id = owner_id
         self.revision = revision
         self._publication = publication
+        self._share_id = share_id or (publication.share_id if publication else None)
+        self._sharing_enabled = sharing_enabled
         given = fields or {}
         self._fields = {k: given.get(k, ProfileField(key=k)) for k in FIELD_KEYS}
 
@@ -175,12 +179,20 @@ class Profile:
         self.revision += 1
 
     @property
-    def is_published(self) -> bool:
-        return self._publication is not None
+    def is_sharing(self) -> bool:
+        return self._sharing_enabled and self._publication is not None
 
     @property
     def publication(self) -> Publication | None:
         return self._publication
+
+    @property
+    def share_id(self) -> str | None:
+        return self._share_id
+
+    @property
+    def fields(self) -> dict[str, ProfileField]:
+        return dict(self._fields)
 
     def publish(self, share_id: str, public_keys: list[str], now: datetime) -> None:
         if not share_id:
@@ -191,6 +203,9 @@ class Profile:
         
         if self.field("name").is_empty:
             raise DomainError("Cần có họ tên trước khi công bố.")
+
+        if self._share_id is not None and share_id != self._share_id:
+            raise DomainError("Mã chia sẻ đã cố định, không thể đổi.")
 
         keys = dict.fromkeys(["name", *public_keys])
         picked = [self.field(k) for k in keys]
@@ -210,12 +225,22 @@ class Profile:
                 if not f.is_empty
             ),
         )
+        self._share_id = share_id
+        self._sharing_enabled = True
         self.revision += 1
 
-    def revoke(self) -> None:
-        if self._publication is None:
+    def stop_sharing(self) -> None:
+        if not self._sharing_enabled:
             return
-        self._publication = None
+        self._sharing_enabled = False
+        self.revision += 1
+
+    def resume_sharing(self) -> None:
+        if self._publication is None:
+            raise DomainError("Chưa có bản chia sẻ, hãy công bố trước.")
+        if self._sharing_enabled:
+            return
+        self._sharing_enabled = True
         self.revision += 1
 
     
@@ -230,13 +255,32 @@ class Organization:
         name: str,
         admin_ids: list[str] | None = None,
         member_ids: list[str] | None = None,
+        invite_code: str | None = None,
+        pending_ids: list[str] | None = None,
     ) -> None:
         if not id or not name.strip():
             raise DomainError("Tổ chức cần có id và tên.")
         self.id = id
         self.name = name.strip()
+        self.invite_code = invite_code
         self._admin_ids = set(admin_ids or [])
         self._member_ids = set(member_ids or [])
+        self._pending_ids = set(pending_ids or []) - self._member_ids
+
+    def is_admin(self, user_id: str) -> bool:
+        return user_id in self._admin_ids
+
+    @property
+    def admin_ids(self) -> list[str]:
+        return sorted(self._admin_ids)
+
+    @property
+    def member_ids(self) -> list[str]:
+        return sorted(self._member_ids)
+
+    @property
+    def pending_ids(self) -> list[str]:
+        return sorted(self._pending_ids)
 
     def has_member(self, profile_id: str) -> bool:
         """
@@ -248,6 +292,27 @@ class Organization:
         """
         """
         self._member_ids.add(profile_id)
+        self._pending_ids.discard(profile_id)
+
+    def request_join(self, profile_id: str, code: str) -> None:
+        """Chủ hồ sơ nhập mã mời để xin vào. Quản trị viên phải duyệt."""
+        if not self.invite_code or code.strip() != self.invite_code:
+            raise DomainError("Mã mời không đúng.")
+        if profile_id in self._member_ids:
+            return
+        self._pending_ids.add(profile_id)
+
+    def approve_member(self, admin_id: str, profile_id: str) -> None:
+        if not self.is_admin(admin_id):
+            raise DomainError("Bạn không phải quản trị của tổ chức này.")
+        if profile_id not in self._pending_ids and profile_id not in self._member_ids:
+            raise DomainError("Hồ sơ này chưa xin vào tổ chức.")
+        self.add_member(profile_id)
+
+    def reject_member(self, admin_id: str, profile_id: str) -> None:
+        if not self.is_admin(admin_id):
+            raise DomainError("Bạn không phải quản trị của tổ chức này.")
+        self._pending_ids.discard(profile_id)
 
     def verify(
         self,
@@ -257,9 +322,9 @@ class Organization:
         seen_value: str,
         now: datetime,
     ) -> None:
-        if admin_id not in self._admin_ids:
+        if not self.is_admin(admin_id):
             raise DomainError("Bạn không phải quản trị của tổ chức này.")
-        
+
         if not self.has_member(profile.id):
             raise DomainError("Hồ sơ này không thuộc tổ chức.")
         

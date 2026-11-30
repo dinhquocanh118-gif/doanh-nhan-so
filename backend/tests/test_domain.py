@@ -198,7 +198,7 @@ def test_cong_bo_chi_gom_truong_duoc_chon_va_luon_co_ho_ten():
     p = make_profile()
     p.publish("s1", ["role"], NOW)
     assert [f.key for f in p.publication.fields] == ["name", "role"]
-    assert p.is_published
+    assert p.is_sharing
 
 
 def test_cong_bo_bo_qua_truong_rong_va_chan_khoa_la():
@@ -206,7 +206,7 @@ def test_cong_bo_bo_qua_truong_rong_va_chan_khoa_la():
     p.publish("s1", ["bio"], NOW)  # bio rỗng
     assert [f.key for f in p.publication.fields] == ["name"]
     with pytest.raises(DomainError):
-        p.publish("s2", ["abc"], NOW)
+        p.publish("s1", ["abc"], NOW)
 
 
 def test_cong_bo_ghi_bac_tin_cay_va_nguoi_xac_nhan():
@@ -227,11 +227,104 @@ def test_ban_cong_bo_la_anh_chup_sua_nhap_khong_doi_ban_cong_bo():
     assert role.value == "Nhà sáng lập"
 
 
-def test_thu_hoi_va_goi_lai_khong_loi():
+def test_cong_bo_bat_chia_se_con_ho_so_chua_cong_bo_thi_khong_chia_se():
+    p = make_profile()
+    assert not p.is_sharing
+    p.publish("s1", [], NOW)
+    assert p.is_sharing
+
+
+def test_tat_chia_se_giu_ma_va_ban_chup():
+    p = make_profile()
+    p.publish("s1", ["role"], NOW)
+    snapshot = p.publication
+    p.stop_sharing()
+    assert not p.is_sharing
+    assert p.share_id == "s1"
+    assert p.publication == snapshot
+
+
+def test_tat_chia_se_goi_lai_hoac_chua_cong_bo_khong_loi_va_khong_tang_revision():
+    p = make_profile()
+    rev = p.revision
+    p.stop_sharing()  # chưa từng chia sẻ
+    assert p.revision == rev
+    p.publish("s1", [], NOW)
+    p.stop_sharing()
+    rev = p.revision
+    p.stop_sharing()  # lần hai
+    assert p.revision == rev
+
+
+def test_bat_lai_cung_ma_cung_noi_dung():
+    p = make_profile()
+    p.publish("s1", ["role"], NOW)
+    snapshot = p.publication
+    p.stop_sharing()
+    p.resume_sharing()
+    assert p.is_sharing and p.share_id == "s1"
+    assert p.publication == snapshot
+
+
+def test_bat_lai_khi_chua_co_ban_chup_bi_chan():
+    with pytest.raises(DomainError):
+        make_profile().resume_sharing()
+
+
+def test_sua_nhap_luc_tat_chia_se_khong_doi_ban_chup_khi_bat_lai():
+    p = make_profile()
+    p.publish("s1", ["role"], NOW)
+    p.stop_sharing()
+    p.edit_field("role", "Giám đốc")
+    p.resume_sharing()
+    role = next(f for f in p.publication.fields if f.key == "role")
+    assert role.value == "Nhà sáng lập"
+
+
+def test_cong_bo_luc_dang_tat_thi_tu_bat_lai_va_cap_nhat_ban_chup():
     p = make_profile()
     p.publish("s1", [], NOW)
-    p.revoke()
-    assert not p.is_published and p.publication is None
-    rev = p.revision
-    p.revoke()  # gọi lần hai
-    assert p.revision == rev
+    p.stop_sharing()
+    p.edit_field("role", "Giám đốc")
+    p.publish("s1", ["role"], NOW)
+    assert p.is_sharing
+    role = next(f for f in p.publication.fields if f.key == "role")
+    assert role.value == "Giám đốc"
+
+
+# ---- mã chia sẻ cố định -----------------------------------------------
+
+
+def test_ho_so_chua_chia_se_thi_chua_co_ma():
+    assert make_profile().share_id is None
+
+
+def test_cong_bo_lan_dau_ghi_nho_ma_chia_se():
+    p = make_profile()
+    p.publish("s1", [], NOW)
+    assert p.share_id == "s1"
+
+
+def test_cong_bo_lai_cung_ma_thi_duoc_va_noi_dung_cap_nhat():
+    p = make_profile()
+    p.publish("s1", [], NOW)
+    p.publish("s1", ["role"], NOW)
+    assert p.share_id == "s1"
+    assert [f.key for f in p.publication.fields] == ["name", "role"]
+
+
+def test_cong_bo_lai_voi_ma_khac_bi_chan_va_ma_cu_giu_nguyen():
+    p = make_profile()
+    p.publish("s1", [], NOW)
+    with pytest.raises(DomainError):
+        p.publish("s2", [], NOW)
+    assert p.share_id == "s1"
+
+
+def test_tat_chia_se_roi_cong_bo_ma_khac_van_bi_chan():
+    p = make_profile()
+    p.publish("s1", [], NOW)
+    p.stop_sharing()
+    with pytest.raises(DomainError):
+        p.publish("s2", [], NOW)
+    assert p.share_id == "s1"

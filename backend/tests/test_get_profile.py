@@ -5,7 +5,7 @@ import pytest
 pytest.importorskip("httpx")
 
 try:
-    from app.use_cases import GetOwnProfile
+    from app.Use_cases import GetOwnProfile
     from app.container import get_own_profile_use_case
 except ImportError:
     pytest.skip("chưa cài GetOwnProfile (bước 9h)", allow_module_level=True)
@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from app.Class import FIELD_KEYS, Profile, Verification
 from app.container import DevProfileRepository
 from app.main import app
-from app.use_cases import NotFoundError
+from app.Use_cases import NotFoundError
 
 if not any(getattr(r, "path", "") == "/profiles/{profile_id}" for r in app.routes):
     pytest.skip("chưa cài endpoint xem hồ sơ của chủ (bước 9h)", allow_module_level=True)

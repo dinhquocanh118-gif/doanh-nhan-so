@@ -5,7 +5,7 @@ import pytest
 pytest.importorskip("httpx")
 
 try:
-    from app.use_cases import GetPublicProfile
+    from app.Use_cases import GetPublicProfile
     from app.container import get_public_profile_use_case
 except ImportError:
     pytest.skip("chưa cài GetPublicProfile (bước 9g)", allow_module_level=True)
@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from app.Class import Profile, TrustTier, Verification
 from app.container import DevProfileRepository
 from app.main import app
-from app.use_cases import NotFoundError
+from app.Use_cases import NotFoundError
 
 if not any(getattr(r, "path", "") == "/public/{share_id}" for r in app.routes):
     pytest.skip("chưa cài endpoint xem công khai (bước 9g)", allow_module_level=True)
@@ -68,23 +68,28 @@ def test_ma_la_hoac_chua_cong_bo_la_not_found():
         GetPublicProfile(repo).execute("khong-co")
 
 
-def test_thu_hoi_thi_ma_cu_chet():
+def test_tat_chia_se_thi_link_tam_ngung_bat_lai_thi_song_lai():
     repo = make_repo()
     p = repo.get("p1")
-    p.revoke()
+    p.stop_sharing()
     repo.save(p)
     with pytest.raises(NotFoundError):
         GetPublicProfile(repo).execute("share-1")
 
+    p = repo.get("p1")
+    p.resume_sharing()
+    repo.save(p)
+    assert GetPublicProfile(repo).execute("share-1")
 
-def test_cong_bo_lai_thi_ma_cu_chet_ma_moi_song():
+
+def test_cong_bo_lai_ma_van_song_va_hien_noi_dung_moi():
     repo = make_repo()
     p = repo.get("p1")
-    p.publish("share-2", ["role"], NOW)
+    p.edit_field("role", "Giám đốc")
+    p.publish("share-1", ["role"], NOW)
     repo.save(p)
-    with pytest.raises(NotFoundError):
-        GetPublicProfile(repo).execute("share-1")
-    assert GetPublicProfile(repo).execute("share-2")
+    pub = GetPublicProfile(repo).execute("share-1")
+    assert next(f for f in pub.fields if f.key == "role").value == "Giám đốc"
 
 
 # ---- endpoint ---------------------------------------------------------

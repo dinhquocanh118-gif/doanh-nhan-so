@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.Class import DomainError
-from app.use_cases import NotFoundError
+from app.Use_cases import NotFoundError
 
 
 def make_client():
