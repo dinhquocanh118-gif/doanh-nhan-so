@@ -3,7 +3,7 @@ from copy import deepcopy
 from fastapi import Header, HTTPException
 
 from .Class import Profile
-from .Use_cases import PublishProfile
+from .Use_cases import CreateProfile, PublishProfile
 
 
 class DevProfileRepository:
@@ -32,3 +32,18 @@ def current_user_id(x_user_id: str | None = Header(default=None)) -> str:
 
 def publish_profile_use_case() -> PublishProfile:
     return PublishProfile(profiles)
+
+
+def _seed_dev_data() -> None:
+    p = Profile(id="demo", owner_id="dev-user")
+    p.edit_field("name", "Trần Minh Anh")
+    p.edit_field("role", "Nhà sáng lập")
+    p.edit_field("contact", "0900000000")
+    profiles.save(p)
+
+
+_seed_dev_data()
+
+
+def create_profile_use_case() -> CreateProfile:
+    return CreateProfile(profiles)

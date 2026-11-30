@@ -2,12 +2,16 @@ from datetime import datetime, timezone
 from typing import Callable
 from uuid import uuid4
 
-from Repository import ProfileRepository
+from Repository import OrganizationRepository, ProfileRepository
+from backend.app.Class import Profile
 
 
 class NotFoundError(Exception):
     pass
 
+
+def _new_id() -> str:
+    return str(uuid4())
 
 def _new_share_id() -> str:
     return str(uuid4())
@@ -45,6 +49,50 @@ class PublishProfile:
             public_keys=public_keys,
             now=self._clock(),
         )
-        
+
         self._repo.save(profile)
         return profile.publication.share_id
+
+class VerifyField:
+    def __init__(
+        self,
+        profiles: ProfileRepository,
+        organizations: OrganizationRepository,
+        clock: Callable[[], datetime] = _now,
+    ) -> None:
+        self._profiles = profiles
+        self._organizations = organizations
+        self._clock = clock
+
+    def execute(
+        self,
+        org_id: str,
+        admin_id: str,
+        profile_id: str,
+        field_key: str,
+        seen_value: str,
+    ) -> None:
+        org = self._organizations.get(org_id)
+        profile = self._profiles.get(profile_id)
+        if org is None or profile is None:
+            raise NotFoundError("Không tìm thấy tổ chức hoặc hồ sơ.")
+
+        org.verify(admin_id, profile, field_key, seen_value, self._clock())
+        self._profiles.save(profile)
+
+
+class CreateProfile:
+    def __init__(
+        self,
+        repo: ProfileRepository,
+        new_id: Callable[[], str] = _new_id,
+    ) -> None:
+        self._repo = repo
+        self._new_id = new_id
+
+    def execute(self, owner_id: str, name: str = "") -> str:
+        profile = Profile(id=self._new_id(), owner_id=owner_id)
+        if name:
+            profile.edit_field("name", name)
+        self._repo.save(profile)
+        return profile.id

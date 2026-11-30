@@ -185,8 +185,10 @@ class Profile:
     def publish(self, share_id: str, public_keys: list[str], now: datetime) -> None:
         if not share_id:
             raise DomainError("Thiếu mã chia sẻ.")
+        
         if now.tzinfo is None:
             raise DomainError("Thời điểm công bố phải có múi giờ.")
+        
         if self.field("name").is_empty:
             raise DomainError("Cần có họ tên trước khi công bố.")
 
