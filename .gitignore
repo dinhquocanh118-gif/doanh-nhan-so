@@ -4,3 +4,5 @@ dist/
 .env*
 *.log
 .DS_Store
+/backend/app/__pycache__
+/backend/tests/__pycache__

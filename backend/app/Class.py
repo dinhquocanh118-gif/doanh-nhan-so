@@ -1,5 +1,5 @@
 from dataclasses import dataclass, replace
-import datetime
+from datetime import datetime
 from enum import StrEnum
 import unicodedata
 
@@ -79,6 +79,9 @@ class ProfileField:
             return TrustTier.DOCUMENTED
         return TrustTier.SELF_DECLARED
 
+    @property
+    def is_empty(self) -> bool:
+        return self.value == ""
 
     def with_value(self, value: str) -> "ProfileField":
         return replace(self, value=value)
@@ -213,6 +216,4 @@ class Profile:
         self._publication = None
         self.revision += 1
 
-    @property
-    def is_empty(self) -> bool:
-        return self.value == ""
+    
