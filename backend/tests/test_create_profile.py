@@ -41,7 +41,7 @@ def test_tao_ho_so_khong_can_ten():
 def test_moi_lan_tao_la_mot_id_khac():
     repo = DevProfileRepository()
     use_case = CreateProfile(repo)
-    assert use_case.execute("u1") != use_case.execute("u1")
+    assert use_case.execute("u1") != use_case.execute("u2")  # mỗi chủ một hồ sơ
 
 
 def test_khong_co_chu_so_huu_la_loi_nghiep_vu_va_khong_luu():

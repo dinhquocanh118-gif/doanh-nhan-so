@@ -11,12 +11,16 @@ from .accounts import (
     verify_password,
 )
 from .auth import AuthError
-from .Class import DomainError, Profile, ProfileField, Publication
-from .Repository import OrganizationRepository, ProfileRepository, UserRepository
+from .Class import DomainError, Profile, ProfileField, Publication, canon
+from .Repository import OrganizationRepository, ProfileRepository, RevisionConflict, UserRepository
 
 
 class NotFoundError(Exception):
     pass
+
+
+class FieldConflict(Exception):
+    """Nội dung mục này đã bị sửa ở nơi khác so với bản người dùng đang nhìn."""
 
 
 def _new_id() -> str:
@@ -34,6 +38,29 @@ def _load_owned(repo: ProfileRepository, profile_id: str, requester_id: str) -> 
     if profile is None or profile.owner_id != requester_id:
         raise NotFoundError("Không tìm thấy hồ sơ.")
     return profile
+
+
+_RETRIES = 3
+
+
+def _mutate(repo: ProfileRepository, load: Callable[[], Profile], apply: Callable[[Profile], object]):
+    """Tải, sửa, rồi ghi có điều kiện phiên bản. Nếu có người ghi xen vào thì tải lại và áp dụng lại.
+
+    Nhờ vậy hai thiết bị sửa hai mục khác nhau đều được giữ; chỉ bản ghi cùng lúc bị thử lại.
+    """
+    for _ in range(_RETRIES):
+        profile = load()
+        before = profile.revision
+        result = apply(profile)
+        if profile.revision == before:
+            return result  # không có gì thay đổi, không cần ghi
+        try:
+            repo.update(profile, before)
+            return result
+        except RevisionConflict:
+            continue
+    raise RevisionConflict("Hồ sơ đang được sửa ở nơi khác, hãy thử lại.")
+
 
 class PublishProfile:
     def __init__(
@@ -54,17 +81,13 @@ class PublishProfile:
         2. ID người Request
         3. Thông tin muốn publish
         """
-        profile = _load_owned(self._repo, profile_id, requester_id)
 
-        share_id = profile.share_id or self._new_share_id()
-        profile.publish(
-            share_id=share_id,
-            public_keys=public_keys,
-            now=self._clock(),
-        )
+        def apply(profile: Profile) -> str:
+            share_id = profile.share_id or self._new_share_id()
+            profile.publish(share_id=share_id, public_keys=public_keys, now=self._clock())
+            return profile.publication.share_id
 
-        self._repo.save(profile)
-        return profile.publication.share_id
+        return _mutate(self._repo, lambda: _load_owned(self._repo, profile_id, requester_id), apply)
 
 class VerifyField:
     def __init__(
@@ -86,12 +109,20 @@ class VerifyField:
         seen_value: str,
     ) -> None:
         org = self._organizations.get(org_id)
-        profile = self._profiles.get(profile_id)
-        if org is None or profile is None:
+        if org is None:
             raise NotFoundError("Không tìm thấy tổ chức hoặc hồ sơ.")
 
-        org.verify(admin_id, profile, field_key, seen_value, self._clock())
-        self._profiles.save(profile)
+        def load() -> Profile:
+            profile = self._profiles.get(profile_id)
+            if profile is None:
+                raise NotFoundError("Không tìm thấy tổ chức hoặc hồ sơ.")
+            return profile
+
+        _mutate(
+            self._profiles,
+            load,
+            lambda profile: org.verify(admin_id, profile, field_key, seen_value, self._clock()),
+        )
 
 
 class CreateProfile:
@@ -107,7 +138,7 @@ class CreateProfile:
         profile = Profile(id=self._new_id(), owner_id=owner_id)
         if name:
             profile.edit_field("name", name)
-        self._repo.save(profile)
+        self._repo.add(profile)
         return profile.id
 
 
@@ -121,11 +152,18 @@ class EditField:
         requester_id: str,
         field_key: str,
         value: str,
+        base_value: str | None = None,
     ) -> ProfileField:
-        profile = _load_owned(self._repo, profile_id, requester_id)
-        profile.edit_field(field_key, value)
-        self._repo.save(profile)
-        return profile.field(field_key)
+        """base_value: nội dung người dùng đã thấy trước khi sửa. Lệch với bản đang lưu thì báo xung đột."""
+
+        def apply(profile: Profile) -> ProfileField:
+            current = profile.field(field_key)  # khóa lạ ném DomainError ở đây
+            if base_value is not None and canon(current.value) != canon(base_value):
+                raise FieldConflict("Mục này vừa được sửa ở nơi khác.")
+            profile.edit_field(field_key, value)
+            return profile.field(field_key)
+
+        return _mutate(self._repo, lambda: _load_owned(self._repo, profile_id, requester_id), apply)
 
 
 class GetPublicProfile:
@@ -153,15 +191,15 @@ class SetSharing:
         self._repo = repo
 
     def execute(self, profile_id: str, requester_id: str, enabled: bool) -> Profile:
-        profile = _load_owned(self._repo, profile_id, requester_id)
-        before = profile.revision
-        if enabled:
-            profile.resume_sharing()
-        else:
-            profile.stop_sharing()
-        if profile.revision != before:
-            self._repo.save(profile)
-        return profile
+
+        def apply(profile: Profile) -> Profile:
+            if enabled:
+                profile.resume_sharing()
+            else:
+                profile.stop_sharing()
+            return profile
+
+        return _mutate(self._repo, lambda: _load_owned(self._repo, profile_id, requester_id), apply)
 
 
 class GetOrCreateMyProfile:
@@ -175,7 +213,14 @@ class GetOrCreateMyProfile:
         profile = self._repo.get_by_owner(owner_id)
         if profile is None:
             profile = Profile(id=self._new_id(), owner_id=owner_id)
-            self._repo.save(profile)
+            try:
+                self._repo.add(profile)
+            except RevisionConflict:
+                # Hai yêu cầu cùng lúc: bên kia đã tạo xong, lấy hồ sơ của họ.
+                existing = self._repo.get_by_owner(owner_id)
+                if existing is None:
+                    raise
+                return existing
         return profile
 
 

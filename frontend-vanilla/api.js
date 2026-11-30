@@ -42,7 +42,9 @@ export async function api(path, { method = 'GET', body, auth = true } = {}) {
   }
   if (!res.ok) {
     const d = data?.detail;
-    throw new Error(typeof d === 'string' ? d : res.status >= 500 ? 'Máy chủ đang gặp sự cố.' : 'Dữ liệu chưa hợp lệ.');
+    const err = new Error(typeof d === 'string' ? d : res.status >= 500 ? 'Máy chủ đang gặp sự cố.' : 'Dữ liệu chưa hợp lệ.');
+    err.status = res.status;
+    throw err;
   }
   return data;
 }

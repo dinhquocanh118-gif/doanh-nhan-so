@@ -109,7 +109,10 @@ async function saveField(box) {
   if (input.value.trim() === box.dataset.value.trim()) return;
   const key = box.dataset.key;
   try {
-    const f = await api(`/profiles/${await profileId()}/fields/${key}`, { method: 'PATCH', body: { value: input.value } });
+    const f = await api(`/profiles/${await profileId()}/fields/${key}`, {
+      method: 'PATCH',
+      body: { value: input.value, base_value: box.dataset.value },
+    });
     box.dataset.value = f.value;
     input.value = f.value;
     $('[data-badge]', box).innerHTML = badge(f.tier, null);
@@ -118,7 +121,13 @@ async function saveField(box) {
     hint.textContent = '';
     setStatus('Đã lưu ' + LABELS[key].toLowerCase() + '.');
   } catch (err) {
-    setStatus(err.message, true);
+    if (err.status === 409) {
+      // Mục này vừa được sửa ở nơi khác: tải lại để không ghi đè nhầm.
+      await viewProfile();
+      setStatus('Mục này vừa được sửa ở nơi khác. Đã tải lại nội dung mới nhất, hãy sửa lại nếu cần.', true);
+    } else {
+      setStatus(err.message, true);
+    }
   }
 }
 

@@ -7,11 +7,20 @@ from typing import Protocol
 from .accounts import User
 from .Class import Organization, Profile
 
+class RevisionConflict(Exception):
+    """Hồ sơ đã bị thay đổi bởi người khác giữa lúc tải và lúc ghi (hoặc đã tồn tại khi thêm mới)."""
+
+
 class ProfileRepository(Protocol):
     def get(self, profile_id: str) -> Profile | None:
         ...
 
-    def save(self, profile: Profile) -> None:
+    def add(self, profile: Profile) -> None:
+        """Thêm hồ sơ mới. Đã có (cùng id hoặc cùng chủ) thì ném RevisionConflict."""
+        ...
+
+    def update(self, profile: Profile, expected_revision: int) -> None:
+        """Ghi chỉ khi bản đang lưu vẫn đúng phiên bản expected_revision, ngược lại ném RevisionConflict."""
         ...
 
     def get_by_share_id(self, share_id: str) -> Profile | None:

@@ -5,6 +5,7 @@ from fastapi import Header, HTTPException
 from . import settings
 from .accounts import User
 from .auth import AuthError, TokenService
+from .Repository import RevisionConflict
 from .postgres import (
     Database,
     PostgresOrganizationRepository,
@@ -43,6 +44,18 @@ class DevProfileRepository:
         return None if item is None else deepcopy(item)
 
     def save(self, profile: Profile) -> None:
+        """Ghi không điều kiện (dữ liệu mẫu, test). Use case dùng add/update."""
+        self._items[profile.id] = deepcopy(profile)
+
+    def add(self, profile: Profile) -> None:
+        if profile.id in self._items or any(p.owner_id == profile.owner_id for p in self._items.values()):
+            raise RevisionConflict("Hồ sơ đã tồn tại.")
+        self._items[profile.id] = deepcopy(profile)
+
+    def update(self, profile: Profile, expected_revision: int) -> None:
+        stored = self._items.get(profile.id)
+        if stored is None or stored.revision != expected_revision:
+            raise RevisionConflict("Hồ sơ đã được thay đổi ở nơi khác.")
         self._items[profile.id] = deepcopy(profile)
 
     def get_by_share_id(self, share_id: str) -> Profile | None:

@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from .accounts import User
+from .Repository import RevisionConflict
 from .Class import (
     FIELD_KEYS,
     DomainError,
@@ -189,7 +190,40 @@ class PostgresProfileRepository:
         row = self._db.one("select * from public.profiles where owner_id = %s", (owner_id,))
         return row_to_profile(row) if row else None
 
+    @staticmethod
+    def _params(profile: Profile) -> dict:
+        r = profile_to_row(profile)
+        return {**r, "fields": Jsonb(r["fields"]), "publication": Jsonb(r["publication"]) if r["publication"] else None}
+
+    def add(self, profile: Profile) -> None:
+        try:
+            self._db.run(
+                """
+                insert into public.profiles (id, owner_id, revision, fields, publication, share_id, sharing_enabled)
+                values (%(id)s, %(owner_id)s, %(revision)s, %(fields)s, %(publication)s, %(share_id)s, %(sharing_enabled)s)
+                """,
+                self._params(profile),
+            )
+        except psycopg.errors.UniqueViolation:
+            raise RevisionConflict("Hồ sơ đã tồn tại.") from None
+
+    def update(self, profile: Profile, expected_revision: int) -> None:
+        """Chỉ ghi khi phiên bản đang lưu đúng bằng expected_revision (một câu lệnh, nguyên tử)."""
+        row = self._db.one(
+            """
+            update public.profiles set
+              revision = %(revision)s, fields = %(fields)s, publication = %(publication)s,
+              share_id = %(share_id)s, sharing_enabled = %(sharing_enabled)s, updated_at = now()
+            where id = %(id)s and revision = %(expected)s
+            returning id
+            """,
+            {**self._params(profile), "expected": expected_revision},
+        )
+        if row is None:
+            raise RevisionConflict("Hồ sơ đã được thay đổi ở nơi khác.")
+
     def save(self, profile: Profile) -> None:
+        """Ghi không điều kiện (dữ liệu mẫu, test). Use case dùng add/update."""
         r = profile_to_row(profile)
         self._db.run(
             """

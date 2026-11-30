@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from . import settings
 from .auth import AuthError, TokenService
+from .Repository import RevisionConflict
 from .Class import FIELD_KEYS, VERIFIABLE_KEYS, DomainError, Profile
 from .container import (
     create_profile_use_case,
@@ -29,6 +30,7 @@ from .container import (
 from .Use_cases import (
     CreateProfile,
     EditField,
+    FieldConflict,
     GetOrCreateMyProfile,
     GetOrganizationMembers,
     GetOwnProfile,
@@ -58,6 +60,14 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(TooManyAttempts)
     async def too_many_handler(request: Request, exc: TooManyAttempts) -> JSONResponse:
         return JSONResponse(status_code=429, content={"detail": str(exc)})
+
+    @app.exception_handler(FieldConflict)
+    async def field_conflict_handler(request: Request, exc: FieldConflict) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+    @app.exception_handler(RevisionConflict)
+    async def revision_conflict_handler(request: Request, exc: RevisionConflict) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
 
     @app.exception_handler(NotFoundError)
     async def not_found_handler(request: Request, exc: NotFoundError) -> JSONResponse:
@@ -119,6 +129,7 @@ def create_profile(
 
 class EditFieldRequest(BaseModel):
     value: str
+    base_value: str | None = None  # nội dung đã thấy trước khi sửa; lệch với bản đang lưu thì trả 409
 
 
 class FieldResponse(BaseModel):
@@ -135,7 +146,7 @@ def edit_field(
     user_id: str = Depends(current_user_id),
     use_case: EditField = Depends(edit_field_use_case),
 ) -> FieldResponse:
-    f = use_case.execute(profile_id, user_id, field_key, body.value)
+    f = use_case.execute(profile_id, user_id, field_key, body.value, body.base_value)
     return FieldResponse(key=f.key, value=f.value, tier=f.tier.value)
 
 

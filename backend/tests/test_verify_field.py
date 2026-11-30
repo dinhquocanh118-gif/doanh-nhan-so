@@ -23,6 +23,9 @@ class FakeRepo:
     def save(self, item):
         self.items[item.id] = item
 
+    def update(self, item, expected_revision):
+        self.items[item.id] = item
+
 
 def setup():
     profile = Profile(id="p1", owner_id="u1")
