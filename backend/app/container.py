@@ -3,7 +3,7 @@ from copy import deepcopy
 from fastapi import Header, HTTPException
 
 from .Class import Profile
-from .Use_cases import CreateProfile, PublishProfile
+from .Use_cases import CreateProfile, EditField, GetPublicProfile, PublishProfile
 
 
 class DevProfileRepository:
@@ -47,3 +47,18 @@ _seed_dev_data()
 
 def create_profile_use_case() -> CreateProfile:
     return CreateProfile(profiles)
+
+
+def edit_field_use_case() -> EditField:
+    return EditField(profiles)
+
+
+def get_by_share_id(self, share_id: str) -> Profile | None:
+    for item in self._items.values():
+        if item.publication and item.publication.share_id == share_id:
+            return deepcopy(item)
+    return None
+
+
+def get_public_profile_use_case() -> GetPublicProfile:
+    return GetPublicProfile(profiles)

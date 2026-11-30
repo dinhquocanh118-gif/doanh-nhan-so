@@ -3,7 +3,7 @@ from typing import Callable
 from uuid import uuid4
 
 from Repository import OrganizationRepository, ProfileRepository
-from backend.app.Class import Profile
+from backend.app.Class import Profile, ProfileField, Publication
 
 
 class NotFoundError(Exception):
@@ -20,6 +20,11 @@ def _new_share_id() -> str:
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
+def _load_owned(repo: ProfileRepository, profile_id: str, requester_id: str) -> Profile:
+    profile = repo.get(profile_id)
+    if profile is None or profile.owner_id != requester_id:
+        raise NotFoundError("Không tìm thấy hồ sơ.")
+    return profile
 
 class PublishProfile:
     def __init__(
@@ -40,9 +45,7 @@ class PublishProfile:
         2. ID người Request
         3. Thông tin muốn publish
         """
-        profile = self._repo.get(profile_id)
-        if profile is None or profile.owner_id != requester_id:
-            raise NotFoundError("Không tìm thấy hồ sơ.")
+        profile = _load_owned(self._repo, profile_id, requester_id)
 
         profile.publish(
             share_id=self._new_share_id(),
@@ -96,3 +99,31 @@ class CreateProfile:
             profile.edit_field("name", name)
         self._repo.save(profile)
         return profile.id
+
+
+class EditField:
+    def __init__(self, repo: ProfileRepository) -> None:
+        self._repo = repo
+
+    def execute(
+        self,
+        profile_id: str,
+        requester_id: str,
+        field_key: str,
+        value: str,
+    ) -> ProfileField:
+        profile = _load_owned(self._repo, profile_id, requester_id)
+        profile.edit_field(field_key, value)
+        self._repo.save(profile)
+        return profile.field(field_key)
+
+
+class GetPublicProfile:
+    def __init__(self, repo: ProfileRepository) -> None:
+        self._repo = repo
+
+    def execute(self, share_id: str) -> Publication:
+        profile = self._repo.get_by_share_id(share_id)
+        if profile is None or profile.publication is None:
+            raise NotFoundError("Không tìm thấy hồ sơ.")
+        return profile.publication
