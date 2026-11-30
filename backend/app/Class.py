@@ -217,3 +217,57 @@ class Profile:
         self.revision += 1
 
     
+class Organization:
+    """
+    Đối tượng phân quyền.
+    Tạo ra các tín nhiệm cho các CV
+    """
+    def __init__(
+        self,
+        id: str,
+        name: str,
+        admin_ids: list[str] | None = None,
+        member_ids: list[str] | None = None,
+    ) -> None:
+        if not id or not name.strip():
+            raise DomainError("Tổ chức cần có id và tên.")
+        self.id = id
+        self.name = name.strip()
+        self._admin_ids = set(admin_ids or [])
+        self._member_ids = set(member_ids or [])
+
+    def has_member(self, profile_id: str) -> bool:
+        """
+        Kiểm tra có thuộc CTY không
+        """
+        return profile_id in self._member_ids
+
+    def add_member(self, profile_id: str) -> None:
+        """
+        """
+        self._member_ids.add(profile_id)
+
+    def verify(
+        self,
+        admin_id: str,
+        profile: Profile,
+        field_key: str,
+        seen_value: str,
+        now: datetime,
+    ) -> None:
+        if admin_id not in self._admin_ids:
+            raise DomainError("Bạn không phải quản trị của tổ chức này.")
+        
+        if not self.has_member(profile.id):
+            raise DomainError("Hồ sơ này không thuộc tổ chức.")
+        
+        profile.verify_field(
+            field_key,
+            Verification(
+                field_key=field_key,
+                value=seen_value,
+                verifier_id=self.id,
+                verifier_name=self.name,
+                at=now,
+            ),
+        )
