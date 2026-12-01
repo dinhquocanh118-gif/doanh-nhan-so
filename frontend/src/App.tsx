@@ -2,6 +2,7 @@ import { HashRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
 import { Layout } from './components/Layout'
 import { AdminPage } from './pages/AdminPage'
+import { ImportPage } from './pages/ImportPage'
 import { LoginPage } from './pages/LoginPage'
 import { OrgPage } from './pages/OrgPage'
 import { ProfilePage } from './pages/ProfilePage'
@@ -26,6 +27,7 @@ export default function App() {
               <Route element={<Layout />}>
                 <Route index element={<ProfilePage />} />
                 <Route path="share" element={<SharePage />} />
+                <Route path="import" element={<ImportPage />} />
                 <Route path="org" element={<OrgPage />} />
                 <Route path="admin" element={<AdminPage />} />
               </Route>

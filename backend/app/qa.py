@@ -24,7 +24,8 @@ MAX_SOURCES = 4
 
 LABELS = {  # khớp với nhãn trên giao diện
     "name": "Họ và tên", "role": "Chức danh", "company": "Doanh nghiệp", "bio": "Giới thiệu",
-    "skills": "Năng lực", "experience": "Kinh nghiệm", "projects": "Dự án",
+    "skills": "Năng lực", "experience": "Kinh nghiệm", "education": "Học vấn",
+    "credentials": "Chứng chỉ và giải thưởng", "projects": "Dự án",
     "goals": "Nhu cầu hợp tác", "contact": "Liên hệ",
 }
 
@@ -32,11 +33,12 @@ LABELS = {  # khớp với nhãn trên giao diện
 ALIASES = {
     "role": "chức vụ vị trí", "company": "công ty", "skills": "kỹ năng chuyên môn",
     "goals": "mục tiêu cần tìm kiếm", "contact": "số điện thoại email",
+    "education": "bằng cấp trường đại học tốt nghiệp", "credentials": "chứng chỉ giải thưởng chứng nhận",
 }
 
 # Mục nào đáng tin hơn khi chọn nguồn (chỉ dùng để xếp hạng).
 FIELD_WEIGHT = {
-    "skills": 1.0, "projects": 0.9, "experience": 0.8, "goals": 0.8,
+    "skills": 1.0, "projects": 0.9, "experience": 0.8, "goals": 0.8, "credentials": 0.7, "education": 0.6,
     "role": 0.6, "company": 0.5, "bio": 0.5, "contact": 0.3, "name": 0.2,
 }
 

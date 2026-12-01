@@ -7,6 +7,8 @@ export const FIELD_ORDER: FieldKey[] = [
   'bio',
   'skills',
   'experience',
+  'education',
+  'credentials',
   'projects',
   'goals',
   'contact',
@@ -19,12 +21,14 @@ export const LABELS: Record<FieldKey, string> = {
   bio: 'Giới thiệu',
   skills: 'Năng lực',
   experience: 'Kinh nghiệm',
+  education: 'Học vấn',
+  credentials: 'Chứng chỉ và giải thưởng',
   projects: 'Dự án',
   goals: 'Nhu cầu hợp tác',
   contact: 'Liên hệ',
 }
 
-export const MULTILINE = new Set<FieldKey>(['bio', 'skills', 'experience', 'projects', 'goals'])
+export const MULTILINE = new Set<FieldKey>(['bio', 'skills', 'experience', 'education', 'credentials', 'projects', 'goals'])
 
 export const TIER_LABEL: Record<Tier, string> = {
   self_declared: 'Tự khai',

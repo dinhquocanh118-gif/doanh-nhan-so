@@ -15,6 +15,7 @@ from .Class import (
     Profile,
     ProfileField,
     Publication,
+    Summary,
     PublishedField,
     TrustTier,
     Verification,
@@ -47,12 +48,22 @@ def _verification_from_json(d: dict | None) -> Verification | None:
     )
 
 
+def _summary_from_json(d: dict | None) -> Summary | None:
+    if not d:
+        return None
+    try:
+        return Summary(text=d["text"], for_value=d["for_value"])
+    except (DomainError, KeyError):
+        return None  # tóm tắt hỏng không được làm hỏng cả hồ sơ
+
+
 def profile_to_row(p: Profile) -> dict:
     fields = {
         key: {
             "value": f.value,
             "source_ids": list(f.source_ids),
             "verification": _verification_to_json(f.verification),
+            "summary": {"text": f.summary.text, "for_value": f.summary.for_value} if f.summary else None,
         }
         for key, f in p.fields.items()
     }
@@ -68,6 +79,7 @@ def profile_to_row(p: Profile) -> dict:
                     "tier": f.tier.value,
                     "verified_by": f.verified_by,
                     "verified_at": f.verified_at.isoformat() if f.verified_at else None,
+                    "summary": f.summary,
                 }
                 for f in pub.fields
             ],
@@ -93,6 +105,7 @@ def row_to_profile(row: dict) -> Profile:
             value=data.get("value", ""),
             source_ids=tuple(data.get("source_ids", ())),
             verification=_verification_from_json(data.get("verification")),
+            summary=_summary_from_json(data.get("summary")),
         )
         for key, data in (row["fields"] or {}).items()
         if key in FIELD_KEYS
@@ -109,6 +122,7 @@ def row_to_profile(row: dict) -> Profile:
                     tier=TrustTier(f["tier"]),
                     verified_by=f["verified_by"],
                     verified_at=datetime.fromisoformat(f["verified_at"]) if f["verified_at"] else None,
+                    summary=f.get("summary"),
                 )
                 for f in pub["fields"]
             ),

@@ -38,7 +38,8 @@ interface Options {
 
 export async function api<T>(path: string, { method = 'GET', body, auth = true }: Options = {}): Promise<T> {
   const headers: Record<string, string> = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json' // FormData tự đặt (kèm boundary)
   if (auth && getToken()) headers.Authorization = `Bearer ${getToken()}`
 
   let res: Response
@@ -46,7 +47,7 @@ export async function api<T>(path: string, { method = 'GET', body, auth = true }
     res = await fetch(API_BASE + path, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
     })
   } catch {
     throw new ApiError('Không kết nối được máy chủ. Hãy kiểm tra backend đã chạy chưa.', 0)

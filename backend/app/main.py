@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -9,12 +9,15 @@ from . import settings
 from .auth import AuthError, TokenService
 from .Repository import RevisionConflict
 from .Class import FIELD_KEYS, VERIFIABLE_KEYS, DomainError, Profile
-from .qa import AskAboutProfile
+from .documents import MAX_BYTES
+from .extraction import ExtractProfileFromDocument
+from .qa import AskAboutProfile, LlmUnavailable
 from .container import (
     ask_use_case,
     create_profile_use_case,
     current_user_id,
     edit_field_use_case,
+    import_use_case,
     get_own_profile_use_case,
     get_public_profile_use_case,
     join_organization_use_case,
@@ -70,6 +73,10 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(RevisionConflict)
     async def revision_conflict_handler(request: Request, exc: RevisionConflict) -> JSONResponse:
         return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+    @app.exception_handler(LlmUnavailable)
+    async def llm_unavailable_handler(request: Request, exc: LlmUnavailable) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": "Tính năng AI đang tạm nghỉ, vui lòng thử lại sau."})
 
     @app.exception_handler(NotFoundError)
     async def not_found_handler(request: Request, exc: NotFoundError) -> JSONResponse:
@@ -132,12 +139,14 @@ def create_profile(
 class EditFieldRequest(BaseModel):
     value: str
     base_value: str | None = None  # nội dung đã thấy trước khi sửa; lệch với bản đang lưu thì trả 409
+    summary: str | None = None  # None: giữ nguyên (tự rơi nếu nội dung đổi); "": xóa; có chữ: đặt tóm tắt
 
 
 class FieldResponse(BaseModel):
     key: str
     value: str
     tier: str
+    summary: str | None
 
 
 @app.patch("/profiles/{profile_id}/fields/{field_key}")
@@ -148,8 +157,8 @@ def edit_field(
     user_id: str = Depends(current_user_id),
     use_case: EditField = Depends(edit_field_use_case),
 ) -> FieldResponse:
-    f = use_case.execute(profile_id, user_id, field_key, body.value, body.base_value)
-    return FieldResponse(key=f.key, value=f.value, tier=f.tier.value)
+    f = use_case.execute(profile_id, user_id, field_key, body.value, body.base_value, body.summary)
+    return FieldResponse(key=f.key, value=f.value, tier=f.tier.value, summary=f.summary.text if f.summary else None)
 
 
 class PublicFieldResponse(BaseModel):
@@ -158,6 +167,7 @@ class PublicFieldResponse(BaseModel):
     tier: str
     verified_by: str | None
     verified_at: datetime | None
+    summary: str | None
 
 
 class PublicProfileResponse(BaseModel):
@@ -182,6 +192,7 @@ def get_public_profile(
                 tier=f.tier.value,
                 verified_by=f.verified_by,
                 verified_at=f.verified_at,
+                summary=f.summary,
             )
             for f in pub.fields
         ],
@@ -240,12 +251,52 @@ def ask_about_profile(
     )
 
 
+class ProposalResponse(BaseModel):
+    key: str
+    label: str
+    value: str
+    summary: str | None
+    current: str
+    current_tier: str
+
+
+class ImportResponse(BaseModel):
+    truncated: bool
+    proposals: list[ProposalResponse]
+
+
+@app.post("/me/profile/import")
+def import_from_document(
+    request: Request,
+    file: UploadFile = File(...),
+    consent: bool = Form(False),
+    user_id: str = Depends(current_user_id),
+    use_case: ExtractProfileFromDocument = Depends(import_use_case),
+) -> ImportResponse:
+    """Đọc tài liệu và ĐỀ XUẤT nội dung cho các trường. Không ghi gì vào hồ sơ."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_BYTES + 200_000:
+        raise HTTPException(status_code=413, detail="Tệp quá lớn.")
+    data = file.file.read(MAX_BYTES + 1)
+    result = use_case.execute(user_id, data, consent)
+    return ImportResponse(
+        truncated=result.truncated,
+        proposals=[
+            ProposalResponse(
+                key=p.key, label=p.label, value=p.value, summary=p.summary, current=p.current, current_tier=p.current_tier
+            )
+            for p in result.proposals
+        ],
+    )
+
+
 class OwnFieldResponse(BaseModel):
     key: str
     value: str
     tier: str
     verified_by: str | None
     source_ids: list[str]
+    summary: str | None
 
 
 class OwnProfileResponse(BaseModel):
@@ -265,6 +316,7 @@ def _own_field(f) -> OwnFieldResponse:
         tier=f.tier.value,
         verified_by=f.verification.verifier_name if f.verification else None,
         source_ids=list(f.source_ids),
+        summary=f.summary.text if f.summary else None,
     )
 
 

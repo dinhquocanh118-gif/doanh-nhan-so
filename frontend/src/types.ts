@@ -7,6 +7,8 @@ export type FieldKey =
   | 'bio'
   | 'skills'
   | 'experience'
+  | 'education'
+  | 'credentials'
   | 'projects'
   | 'goals'
   | 'contact'
@@ -17,6 +19,7 @@ export interface OwnField {
   tier: Tier
   verified_by: string | null
   source_ids: string[]
+  summary: string | null
 }
 
 export interface OwnProfile {
@@ -35,6 +38,7 @@ export interface PublicField {
   tier: Tier
   verified_by: string | null
   verified_at: string | null
+  summary: string | null
 }
 
 export interface PublicProfile {
@@ -90,4 +94,18 @@ export interface AskAnswer {
   message: string | null
   points: AskPoint[]
   sources: AskSource[]
+}
+
+export interface Proposal {
+  key: FieldKey
+  label: string
+  value: string
+  summary: string | null
+  current: string
+  current_tier: Tier
+}
+
+export interface ImportResult {
+  truncated: boolean
+  proposals: Proposal[]
 }

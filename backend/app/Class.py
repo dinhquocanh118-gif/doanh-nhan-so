@@ -1,6 +1,7 @@
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
+import re
 import unicodedata
 
 class TrustTier(StrEnum):
@@ -53,6 +54,52 @@ class Verification:
 
 
 
+SUMMARY_MAX = 240
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+_THOUSANDS = re.compile(r"\d{1,3}(?:[.,]\d{3})+")
+
+
+def _canon_number(n: str) -> str:
+    """120.000 và 120000 là một; 5,0 và 5 là một."""
+    if _THOUSANDS.fullmatch(n):
+        return re.sub(r"[.,]", "", n)
+    n = n.replace(",", ".")
+    return n.rstrip("0").rstrip(".") if "." in n else n
+
+
+def _numbers(text: str) -> set[str]:
+    return {_canon_number(n) for n in _NUMBER.findall(text)}
+
+
+@dataclass(frozen=True)
+class Summary:
+    """
+    Lời tóm tắt ngắn của một trường, nhớ nó tóm tắt NỘI DUNG NÀO (giống Verification).
+    Nội dung đổi thì tóm tắt tự bị bỏ. Mức tin cậy áp dụng cho nội dung gốc, không phải cho lời tóm tắt.
+    """
+    text: str
+    for_value: str
+
+    def __post_init__(self) -> None:
+        text, value = canon(self.text), canon(self.for_value)
+        if not text:
+            raise DomainError("Tóm tắt không được rỗng.")
+        if len(text) > SUMMARY_MAX:
+            raise DomainError(f"Tóm tắt tối đa {SUMMARY_MAX} ký tự.")
+        if not value:
+            raise DomainError("Không thể tóm tắt nội dung rỗng.")
+        invented = _numbers(text) - _numbers(value)
+        if invented:
+            raise DomainError("Tóm tắt có con số không xuất hiện trong nội dung: " + ", ".join(sorted(invented)))
+        object.__setattr__(self, "text", text)
+        object.__setattr__(self, "for_value", value)
+
+    def covers(self, value: str | None) -> bool:
+        return self.for_value == canon(value)
+
+
 @dataclass(frozen=True)
 class ProfileField:
     """
@@ -64,12 +111,15 @@ class ProfileField:
     value: str = ""
     source_ids: tuple[str, ...] = ()
     verification: Verification | None = None
+    summary: Summary | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "value", canon(self.value))
         object.__setattr__(self, "source_ids", tuple(self.source_ids))
         if self.verification and not self.verification.covers(self.value):
             object.__setattr__(self, "verification", None)
+        if self.summary and not self.summary.covers(self.value):
+            object.__setattr__(self, "summary", None)
 
     @property
     def tier(self) -> TrustTier:
@@ -86,6 +136,12 @@ class ProfileField:
     def with_value(self, value: str) -> "ProfileField":
         return replace(self, value=value)
 
+    def with_summary(self, text: str | None) -> "ProfileField":
+        """Rỗng hoặc None là xóa tóm tắt."""
+        if not canon(text):
+            return replace(self, summary=None)
+        return replace(self, summary=Summary(text=text, for_value=self.value))
+
     def with_sources(self, source_ids: tuple[str, ...]) -> "ProfileField":
         return replace(self, source_ids=source_ids)
 
@@ -100,10 +156,14 @@ class ProfileField:
 
 FIELD_KEYS = (
     "name", "role", "company", "bio", "skills",
-    "experience", "projects", "goals", "contact",
+    "experience", "education", "credentials", "projects", "goals", "contact",
 )
 
-VERIFIABLE_KEYS = frozenset({"role", "company", "experience", "projects", "skills"})
+VERIFIABLE_KEYS = frozenset({"role", "company", "experience", "education", "credentials", "projects", "skills"})
+
+# Chỉ các mục dài, đọc mất công mới có tóm tắt. Chức danh, doanh nghiệp, liên hệ vốn đã ngắn.
+SUMMARIZABLE_KEYS = frozenset({"bio", "skills", "experience", "education", "credentials", "projects", "goals"})
+SUMMARY_MIN_VALUE = 120
 
 @dataclass(frozen=True)
 class PublishedField:
@@ -112,6 +172,7 @@ class PublishedField:
     tier: TrustTier
     verified_by: str | None
     verified_at: datetime | None
+    summary: str | None = None
 
 
 @dataclass(frozen=True)
@@ -154,11 +215,17 @@ class Profile:
         except KeyError:
             raise DomainError(f"Trường không tồn tại: {key}") from None
 
-    def edit_field(self, key: str, value: str) -> None:
+    def edit_field(self, key: str, value: str, summary: str | None = None) -> None:
         """
-        Edit một Field thông tin
+        Edit một Field thông tin.
+        summary: None = giữ như hiện có (tự rơi nếu nội dung đổi); "" = xóa; có chữ = đặt tóm tắt cho nội dung mới.
         """
-        self._fields[key] = self.field(key).with_value(value)
+        updated = self.field(key).with_value(value)
+        if summary is not None:
+            if canon(summary) and key not in SUMMARIZABLE_KEYS:
+                raise DomainError(f'Trường "{key}" không có tóm tắt.')
+            updated = updated.with_summary(summary)
+        self._fields[key] = updated
         self.revision += 1
 
     def set_sources(self, key: str, source_ids: tuple[str, ...]) -> None:
@@ -220,6 +287,7 @@ class Profile:
                     tier=f.tier,
                     verified_by=f.verification.verifier_name if f.verification else None,
                     verified_at=f.verification.at if f.verification else None,
+                    summary=f.summary.text if f.summary else None,
                 )
                 for f in picked
                 if not f.is_empty

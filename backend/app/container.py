@@ -14,7 +14,8 @@ from .postgres import (
 )
 
 from .Class import Organization, Profile
-from .llm import OpenAICompatibleAnswerer
+from .extraction import ExtractProfileFromDocument, ImportLimits
+from .llm import OpenAICompatibleLlm
 from .qa import AskAboutProfile, AskLimits
 from .Use_cases import (
     CreateProfile,
@@ -221,9 +222,13 @@ def verify_field_use_case() -> VerifyField:
 
 _ask_limits = AskLimits()  # dùng chung giữa các yêu cầu, nếu không mỗi lần hỏi sẽ có bộ đếm mới
 _api_key = settings.llm_api_key()
-_answerer = (
-    OpenAICompatibleAnswerer(_api_key, settings.llm_base_url(), settings.llm_model()) if _api_key else None
-)
+_llm = OpenAICompatibleLlm(_api_key, settings.llm_base_url(), settings.llm_model()) if _api_key else None
+_answerer = _llm  # một client, hai việc: hỏi đáp và đọc tài liệu
+_import_limits = ImportLimits()
+
+
+def import_use_case() -> ExtractProfileFromDocument:
+    return ExtractProfileFromDocument(profiles, _llm, _import_limits)
 
 
 def ask_use_case() -> AskAboutProfile:

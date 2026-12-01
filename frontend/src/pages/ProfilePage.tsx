@@ -1,4 +1,6 @@
+import { FileUp } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, ApiError, errorMessage } from '../api'
 import { Pass } from '../components/Pass'
 import { TrustTag } from '../components/TrustTag'
@@ -12,6 +14,7 @@ interface PatchResult {
   key: OwnField['key']
   value: string
   tier: Tier
+  summary: string | null
 }
 
 function EditableTile({
@@ -66,6 +69,11 @@ function EditableTile({
       ) : (
         <Input id={id} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} />
       )}
+      {field.summary && (
+        <p className="mt-2 text-xs text-muted">
+          <span className="text-white/80">Tóm tắt do AI:</span> {field.summary}
+        </p>
+      )}
       {field.tier === 'verified' && (
         <p className="mt-2 text-xs text-amber">
           {field.verified_by} đã xác nhận mục này. Sửa nội dung sẽ làm mất xác nhận.
@@ -92,7 +100,7 @@ export function ProfilePage() {
           ...prev,
           fields: prev.fields.map((f) =>
             f.key === r.key
-              ? { ...f, value: r.value, tier: r.tier, verified_by: r.tier === 'verified' ? f.verified_by : null }
+              ? { ...f, value: r.value, tier: r.tier, summary: r.summary, verified_by: r.tier === 'verified' ? f.verified_by : null }
               : f,
           ),
         },
@@ -109,6 +117,13 @@ export function ProfilePage() {
         colorSeed={value('name')}
       />
       <PageTitle title="Hồ sơ của tôi" hint="Mỗi mục tự lưu khi bạn rời khỏi ô nhập." />
+      <Link
+        to="/import"
+        className="mb-3 inline-flex items-center gap-2 rounded-full border border-line px-4 py-2 text-sm hover:bg-white/5"
+      >
+        <FileUp size={16} aria-hidden="true" />
+        Nhập từ tài liệu
+      </Link>
       <div className="space-y-2">
         {data.fields.map((f) => (
           <EditableTile key={f.key} field={f} profileId={data.id} onSaved={applySaved} onConflict={reload} />

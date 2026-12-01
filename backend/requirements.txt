@@ -5,3 +5,6 @@ pyjwt
 psycopg[binary,pool]
 httpx
 pytest
+pypdf
+python-docx
+python-multipart

@@ -2,15 +2,27 @@ import { Download, Share2 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api'
 import { AskBox } from '../components/AskBox'
+import { FieldValue } from '../components/FieldValue'
 import { Pass } from '../components/Pass'
 import { TrustTag } from '../components/TrustTag'
 import { useLoad } from '../hooks'
-import { buildVCard, downloadVCard, fmtDate, LABELS, shareUrl, splitList } from '../lib'
+import { buildVCard, downloadVCard, fmtDate, LABELS, shareUrl } from '../lib'
 import { useToast } from '../toast'
 import { Button, Spinner, Tile } from '../ui'
 import type { FieldKey, PublicProfile } from '../types'
 
-const BODY_ORDER: FieldKey[] = ['role', 'company', 'bio', 'skills', 'experience', 'projects', 'goals', 'contact']
+const BODY_ORDER: FieldKey[] = [
+  'role',
+  'company',
+  'bio',
+  'skills',
+  'experience',
+  'education',
+  'credentials',
+  'projects',
+  'goals',
+  'contact',
+]
 
 /** Trang đối tác mở bằng liên kết hoặc quét QR. Không cần đăng nhập. */
 export function PublicPage() {
@@ -95,17 +107,7 @@ export function PublicPage() {
                 <span className="text-xs text-muted">{LABELS[key]}</span>
                 <TrustTag tier={f.tier} />
               </div>
-              {key === 'skills' ? (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {splitList(f.value).map((s) => (
-                    <span key={s} className="rounded-full bg-surface-2 px-3 py-1 text-[13px]">
-                      {s}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-0.5 whitespace-pre-line break-words text-[15px]">{f.value}</p>
-              )}
+              <FieldValue fieldKey={key} value={f.value} summary={f.summary} />
               {f.tier === 'verified' && f.verified_by && (
                 <p className="mt-1 text-xs text-muted">
                   {f.verified_by}

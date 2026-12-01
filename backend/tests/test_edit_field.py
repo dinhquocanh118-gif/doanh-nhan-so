@@ -88,7 +88,7 @@ def test_endpoint_sua_truong_tra_noi_dung_va_bac_tin_cay_moi(env):
     repo, client = env
     r = client.patch("/profiles/p1/fields/role", json={"value": "Giám đốc"}, headers=AUTH)
     assert r.status_code == 200
-    assert r.json() == {"key": "role", "value": "Giám đốc", "tier": "self_declared"}
+    assert r.json() == {"key": "role", "value": "Giám đốc", "tier": "self_declared", "summary": None}
     assert repo.get("p1").field("role").value == "Giám đốc"
 
 

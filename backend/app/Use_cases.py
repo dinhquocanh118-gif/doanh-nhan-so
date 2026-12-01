@@ -153,6 +153,7 @@ class EditField:
         field_key: str,
         value: str,
         base_value: str | None = None,
+        summary: str | None = None,
     ) -> ProfileField:
         """base_value: nội dung người dùng đã thấy trước khi sửa. Lệch với bản đang lưu thì báo xung đột."""
 
@@ -160,7 +161,7 @@ class EditField:
             current = profile.field(field_key)  # khóa lạ ném DomainError ở đây
             if base_value is not None and canon(current.value) != canon(base_value):
                 raise FieldConflict("Mục này vừa được sửa ở nơi khác.")
-            profile.edit_field(field_key, value)
+            profile.edit_field(field_key, value, summary)
             return profile.field(field_key)
 
         return _mutate(self._repo, lambda: _load_owned(self._repo, profile_id, requester_id), apply)
