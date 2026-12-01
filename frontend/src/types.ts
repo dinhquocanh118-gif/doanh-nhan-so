@@ -67,3 +67,27 @@ export interface Session {
   token: string
   username: string
 }
+
+export interface AskPoint {
+  text: string
+  source_id: string
+  tier: Tier
+  verified_by: string | null
+}
+
+export interface AskSource {
+  id: string
+  key: FieldKey
+  label: string
+  value: string
+  tier: Tier
+  verified_by: string | null
+  verified_at: string | null
+}
+
+export interface AskAnswer {
+  mode: 'llm' | 'fallback' | 'none'
+  message: string | null
+  points: AskPoint[]
+  sources: AskSource[]
+}

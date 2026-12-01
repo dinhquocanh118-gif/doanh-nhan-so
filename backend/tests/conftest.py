@@ -10,3 +10,8 @@ from app import settings  # noqa: E402  (nạp backend/.env)
 os.environ["TEST_DATABASE_URL"] = os.environ.get("DATABASE_URL", "")
 os.environ["DATABASE_URL"] = ""
 assert settings.database_url() is None
+
+# Test thường KHÔNG được gọi LLM thật (tốn tiền, không tái lập). Khóa thật chỉ dùng khi chạy tay.
+os.environ["LIVE_LLM_API_KEY"] = os.environ.get("LLM_API_KEY", "")
+os.environ["LLM_API_KEY"] = ""
+assert settings.llm_api_key() is None

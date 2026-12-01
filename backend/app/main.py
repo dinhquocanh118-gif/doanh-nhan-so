@@ -9,7 +9,9 @@ from . import settings
 from .auth import AuthError, TokenService
 from .Repository import RevisionConflict
 from .Class import FIELD_KEYS, VERIFIABLE_KEYS, DomainError, Profile
+from .qa import AskAboutProfile
 from .container import (
+    ask_use_case,
     create_profile_use_case,
     current_user_id,
     edit_field_use_case,
@@ -182,6 +184,58 @@ def get_public_profile(
                 verified_at=f.verified_at,
             )
             for f in pub.fields
+        ],
+    )
+
+
+class AskRequest(BaseModel):
+    question: str
+
+
+class AskPoint(BaseModel):
+    text: str
+    source_id: str
+    tier: str
+    verified_by: str | None
+
+
+class AskSource(BaseModel):
+    id: str
+    key: str
+    label: str
+    value: str
+    tier: str
+    verified_by: str | None
+    verified_at: datetime | None
+
+
+class AskResponse(BaseModel):
+    mode: str  # llm | fallback | none
+    message: str | None
+    points: list[AskPoint]
+    sources: list[AskSource]
+
+
+@app.post("/public/{share_id}/ask")
+def ask_about_profile(
+    share_id: str,
+    body: AskRequest,
+    request: Request,
+    use_case: AskAboutProfile = Depends(ask_use_case),
+) -> AskResponse:
+    # Chỉ tin địa chỉ kết nối trực tiếp: X-Forwarded-For do người gọi tự điền được. Sau reverse proxy cần cấu hình riêng.
+    client_key = request.client.host if request.client else "unknown"
+    a = use_case.execute(share_id, body.question, client_key)
+    return AskResponse(
+        mode=a.mode,
+        message=a.message,
+        points=[AskPoint(text=p.text, source_id=p.source_id, tier=p.tier, verified_by=p.verified_by) for p in a.points],
+        sources=[
+            AskSource(
+                id=s.id, key=s.key, label=s.label, value=s.value, tier=s.tier,
+                verified_by=s.verified_by, verified_at=s.verified_at,
+            )
+            for s in a.sources
         ],
     )
 

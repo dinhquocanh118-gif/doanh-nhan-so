@@ -6,3 +6,7 @@ dist/
 .DS_Store
 /backend/app/__pycache__
 /backend/tests/__pycache__
+
+key.txt
+*.key.txt
+*.tsbuildinfo

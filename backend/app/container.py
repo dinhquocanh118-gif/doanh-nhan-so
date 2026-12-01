@@ -14,6 +14,8 @@ from .postgres import (
 )
 
 from .Class import Organization, Profile
+from .llm import OpenAICompatibleAnswerer
+from .qa import AskAboutProfile, AskLimits
 from .Use_cases import (
     CreateProfile,
     EditField,
@@ -215,6 +217,17 @@ def review_member_use_case() -> ReviewMember:
 
 def verify_field_use_case() -> VerifyField:
     return VerifyField(profiles, organizations)
+
+
+_ask_limits = AskLimits()  # dùng chung giữa các yêu cầu, nếu không mỗi lần hỏi sẽ có bộ đếm mới
+_api_key = settings.llm_api_key()
+_answerer = (
+    OpenAICompatibleAnswerer(_api_key, settings.llm_base_url(), settings.llm_model()) if _api_key else None
+)
+
+
+def ask_use_case() -> AskAboutProfile:
+    return AskAboutProfile(GetPublicProfile(profiles), _answerer, _ask_limits)
 
 
 _login_throttle = LoginThrottle()

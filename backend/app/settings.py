@@ -43,6 +43,19 @@ def dev_auth_enabled() -> bool:
     return os.environ.get("DANHFOLIO_DEV_AUTH", "").strip() == "1"
 
 
+def llm_api_key() -> str | None:
+    """Khóa LLM (OpenAI-compatible). Thiếu thì hỏi đáp chạy ở chế độ fallback, không gọi AI."""
+    return os.environ.get("LLM_API_KEY", "").strip() or None
+
+
+def llm_base_url() -> str:
+    return os.environ.get("LLM_BASE_URL", "").strip() or "https://api.groq.com/openai/v1"
+
+
+def llm_model() -> str:
+    return os.environ.get("LLM_MODEL", "").strip() or "openai/gpt-oss-120b"
+
+
 def cors_origins() -> list[str]:
     raw = os.environ.get("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     return [o.strip() for o in raw.split(",") if o.strip()]

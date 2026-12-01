@@ -1,6 +1,7 @@
 import { Download, Share2 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api'
+import { AskBox } from '../components/AskBox'
 import { Pass } from '../components/Pass'
 import { TrustTag } from '../components/TrustTag'
 import { useLoad } from '../hooks'
@@ -81,6 +82,8 @@ export function PublicPage() {
           Chia sẻ
         </Button>
       </div>
+
+      <AskBox shareId={shareId} />
 
       <div className="space-y-2">
         {BODY_ORDER.map((key) => {
