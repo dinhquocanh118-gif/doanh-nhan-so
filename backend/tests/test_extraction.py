@@ -94,6 +94,36 @@ def test_tom_tat_bia_so_bi_bo_nhung_van_giu_noi_dung():
     assert p.summary is None and p.value
 
 
+def test_tom_tat_lac_de_khong_noi_ve_noi_dung_cua_truong_bi_bo():
+    raw = [RawProposal("experience", LONG_QUOTES, "Chuyên gia blockchain ngân hàng đầu tư, 10 năm tư vấn thuế quốc tế.")]
+    assert build_proposals(DOC, raw, fields())[0].summary is None
+
+
+def test_cung_mot_tom_tat_gan_cho_nhieu_truong_thi_bo_het():
+    same = "Xuất khẩu gỗ 10 năm, xưởng 120 người, doanh thu 5 triệu USD."
+    doc = DOC + "\n" + "Dự án: xuất khẩu gỗ cho 3 thương hiệu, xưởng 120 người, doanh thu 5 triệu USD mỗi năm, kéo dài 10 năm."
+    raw = [
+        RawProposal("experience", LONG_QUOTES, same),
+        RawProposal("projects", ("Dự án: xuất khẩu gỗ cho 3 thương hiệu, xưởng 120 người, doanh thu 5 triệu USD mỗi năm, kéo dài 10 năm.",), same),
+    ]
+    assert all(p.summary is None for p in build_proposals(doc, raw, fields()))
+
+
+def test_tach_doan_bi_ghep_bang_dau_gach_thanh_cac_manh_co_that():
+    from app.extraction import locate_spans
+
+    table = "1 ACC: hệ thống tài chính kế toán doanh nghiệp chuẩn VAS\nKiến trúc sư\nhệ thống\n2 SCM: quản lý chuỗi cung ứng toàn cầu Logistics 4.0"
+    quote = "1 ACC: hệ thống tài chính kế toán doanh nghiệp chuẩn VAS – Kiến trúc sư hệ thống"
+    got = locate_spans(table, quote)
+    assert got == ["1 ACC: hệ thống tài chính kế toán doanh nghiệp chuẩn VAS"]  # mảnh ngắn "Kiến trúc sư hệ thống" không nhận
+
+
+def test_doan_ghep_nhung_khong_manh_nao_co_that_thi_khong_nhan_gi():
+    from app.extraction import locate_spans
+
+    assert locate_spans(DOC, "bịa đặt hoàn toàn hai phần này – và phần kia cũng bịa luôn nhé") == []
+
+
 def test_truong_ngan_khong_co_tom_tat():
     p = build_proposals(DOC, [RawProposal("name", ("Trần Minh Anh",), "Tên người")], fields())[0]
     assert p.summary is None

@@ -6,12 +6,13 @@ Quy tắc cốt lõi:
 - Tóm tắt phải qua luật của `Summary` (con số phải có trong nội dung). Tóm tắt hỏng thì bỏ, vẫn giữ nội dung nguyên văn.
 - Máy chủ KHÔNG ghi gì vào hồ sơ: chỉ trả đề xuất. Mọi thứ nhận được đều là Tự khai.
 """
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 from .Class import FIELD_KEYS, SUMMARIZABLE_KEYS, SUMMARY_MIN_VALUE, DomainError, Summary, canon
 from .documents import extract_text
-from .qa import LABELS, LlmUnavailable
+from .qa import LABELS, LlmUnavailable, fold
 from .ratelimit import SlidingWindowLimiter
 from .Repository import ProfileRepository
 from .Use_cases import GetOrCreateMyProfile, TooManyAttempts
@@ -86,6 +87,38 @@ def locate(document: str, quote: str, _cache: dict | None = None) -> str | None:
     return document[idx[pos] : idx[pos + len(needle) - 1] + 1]
 
 
+_JOINERS = (" – ", " — ", " | ", " • ")
+MIN_PIECE = 25  # mảnh quá ngắn (vd. "Kiến trúc sư hệ thống") dễ trùng chỗ khác trong tài liệu nên không nhận
+
+
+def locate_spans(document: str, quote: str) -> list[str]:
+    """Đoạn trích có thật thì trả về đúng đoạn đó. Không có thật nhưng là các đoạn rời bị mô hình ghép bằng dấu
+    nối (thường gặp khi tài liệu là bảng), thì tách ra và nhận từng mảnh CÓ THẬT, đủ dài."""
+    whole = locate(document, quote)
+    if whole:
+        return [whole]
+    for sep in _JOINERS:
+        if sep in quote:
+            pieces = [locate(document, part) for part in quote.split(sep) if len(part.strip()) >= MIN_PIECE]
+            return [p for p in pieces if p]
+    return []
+
+
+MIN_OVERLAP = 0.5
+_WORD = re.compile(r"[a-z]{3,}")
+
+
+def _words(text: str) -> set[str]:
+    return set(_WORD.findall(fold(text)))
+
+
+def about(summary: str, value: str) -> bool:
+    """Tóm tắt phải nói về chính nội dung này: ít nhất một nửa từ khóa của nó có trong nội dung.
+    Chặn trường hợp mô hình đem tóm tắt của trường khác hoặc của cả tài liệu gắn vào đây."""
+    s = _words(summary)
+    return not s or len(s & _words(value)) / len(s) >= MIN_OVERLAP
+
+
 def build_proposals(document: str, raw: list[RawProposal], profile_fields: dict) -> list[Proposal]:
     seen: set[str] = set()
     result: dict[str, Proposal] = {}
@@ -97,9 +130,9 @@ def build_proposals(document: str, raw: list[RawProposal], profile_fields: dict)
         for quote in item.quotes[:MAX_QUOTES_PER_FIELD]:
             if len(quote) > MAX_QUOTE * 2:
                 continue
-            real = locate(document, quote)
-            if real and len(real) <= MAX_QUOTE and real not in spans and not any(real in s for s in spans):
-                spans = [s for s in spans if s not in real] + [real]
+            for real in locate_spans(document, quote):
+                if len(real) <= MAX_QUOTE and real not in spans and not any(real in s for s in spans):
+                    spans = [s for s in spans if s not in real] + [real]
         value = canon("\n".join(spans))[:MAX_VALUE]
         if not value:
             continue
@@ -110,8 +143,18 @@ def build_proposals(document: str, raw: list[RawProposal], profile_fields: dict)
                 summary = Summary(item.summary, value).text
             except DomainError:
                 summary = None  # tóm tắt hỏng: bỏ, vẫn giữ nội dung nguyên văn
+            if summary and not about(summary, value):
+                summary = None
         cur = profile_fields[key]
         result[key] = Proposal(key, LABELS[key], value, summary, cur.value, cur.tier.value)
+    # Cùng một lời tóm tắt gắn cho nhiều trường nghĩa là mô hình đang tóm tắt sai phạm vi: bỏ tất cả.
+    counts: dict[str, int] = {}
+    for p in result.values():
+        if p.summary:
+            counts[p.summary.casefold()] = counts.get(p.summary.casefold(), 0) + 1
+    for key, p in list(result.items()):
+        if p.summary and counts[p.summary.casefold()] > 1:
+            result[key] = replace(p, summary=None)
     return [result[k] for k in EXTRACTABLE_KEYS if k in result]
 
 
